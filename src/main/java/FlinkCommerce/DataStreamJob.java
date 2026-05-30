@@ -44,7 +44,7 @@ import java.sql.Date;
 import static utils.JsonUtil.convertTransactionToJson;
 
 public class DataStreamJob {
-    private static final String jdbcUrl = "jdbc:postgresql://localhost:5432/postgres";
+    private static final String jdbcUrl = "jdbc:postgresql://postgres:5432/postgres";
     private static final String username = "postgres";
     private static final String password = "postgres";
 
@@ -56,7 +56,7 @@ public class DataStreamJob {
         String topic = "financial_transactions";
 
         KafkaSource<Transaction> source = KafkaSource.<Transaction>builder()
-                .setBootstrapServers("localhost:9092")
+                .setBootstrapServers("broker:29092")
                 .setTopics(topic)
                 .setGroupId("flink-group")
                 .setStartingOffsets(OffsetsInitializer.earliest())
@@ -263,11 +263,13 @@ public class DataStreamJob {
 
         transactionStream.sinkTo(
                 new Elasticsearch7SinkBuilder<Transaction>()
-                        .setHosts(new HttpHost("localhost", 9200, "http"))
+                        .setHosts(new HttpHost("elasticsearch", 9200, "http"))
+                        .setBulkFlushMaxActions(1)       // flush after every single record
+                        .setBulkFlushInterval(1000L)     // also flush every 1 second
                         .setEmitter((transaction, runtimeContext, requestIndexer) -> {
 
                             String json = convertTransactionToJson(transaction);
-
+                            System.out.println("ES emitting: " + json); // debug line
                             IndexRequest indexRequest = Requests.indexRequest()
                                     .index("transactions")
                                     .id(transaction.getTransactionId())

@@ -14,6 +14,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - flink_network # Đăng ký tham gia vào mạng chung
 
   broker:
     image: confluentinc/cp-kafka:7.4.0
@@ -43,6 +45,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - flink_network # Đăng ký tham gia vào mạng chung
 
   postgres:
     image: postgres:latest
@@ -58,22 +62,60 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - flink_network # Đăng ký tham gia vào mạng chung
 
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.1
+    image: docker.elastic.co/elasticsearch/elasticsearch:7.17.14
     container_name: es-container
     environment:
       - xpack.security.enabled=false
       - discovery.type=single-node
     ports:
       - 9200:9200
+    networks:
+      - flink_network # Đăng ký tham gia vào mạng chung
 
   kibana:
     container_name: kb-container
-    image: docker.elastic.co/kibana/kibana:8.11.1
+    image: docker.elastic.co/kibana/kibana:7.17.14
     environment:
       - ELASTICSEARCH_HOSTS=http://es-container:9200
     depends_on:
       - elasticsearch
     ports:
       - 5601:5601
+    networks:
+      - flink_network # Đăng ký tham gia vào mạng chung
+
+  flink-jobmanager:
+    image: flink:1.19.0-java17
+    container_name: flink-jobmanager
+    ports:
+      - "8081:8081" # Cổng truy cập Web UI của Flink
+    command: jobmanager
+    networks:
+      - flink_network # Đăng ký tham gia vào mạng chung
+    environment:
+      - |
+        FLINK_PROPERTIES=
+        jobmanager.rpc.address: flink-jobmanager
+
+  flink-taskmanager:
+    image: flink:1.19.0-java17
+    container_name: flink-taskmanager
+    depends_on:
+      - flink-jobmanager
+    command: taskmanager
+    networks:
+      - flink_network # Đăng ký tham gia vào mạng chung
+    environment:
+      - |
+        FLINK_PROPERTIES=
+        jobmanager.rpc.address: flink-jobmanager
+        taskmanager.numberOfTaskSlots: 2
+
+networks:
+  flink_network:
+    external: true
+    name: flinkcommerce_default

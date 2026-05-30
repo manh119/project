@@ -5,3 +5,8 @@ Target
 to update to the database (postgree or mongodb or cassandra)
 - consume with Flink 
 - set up APM with kibana
+
+30/5/2026 : done setup kibana + sink postgree + elastic search 
+![img.png](img.png)
+![img_1.png](img_1.png)
+![img_2.png](img_2.png)
