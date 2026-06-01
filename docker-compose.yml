@@ -92,14 +92,12 @@ services:
     image: flink:1.19.0-java17
     container_name: flink-jobmanager
     ports:
-      - "8081:8081" # Cổng truy cập Web UI của Flink
+      - "8081:8081"
     command: jobmanager
-    networks:
-      - flink_network # Đăng ký tham gia vào mạng chung
     environment:
-      - |
-        FLINK_PROPERTIES=
-        jobmanager.rpc.address: flink-jobmanager
+      - JOB_MANAGER_RPC_ADDRESS=flink-jobmanager
+    networks:
+      - flink_network
 
   flink-taskmanager:
     image: flink:1.19.0-java17
@@ -107,13 +105,14 @@ services:
     depends_on:
       - flink-jobmanager
     command: taskmanager
-    networks:
-      - flink_network # Đăng ký tham gia vào mạng chung
     environment:
-      - |
-        FLINK_PROPERTIES=
-        jobmanager.rpc.address: flink-jobmanager
-        taskmanager.numberOfTaskSlots: 2
+      - JOB_MANAGER_RPC_ADDRESS=flink-jobmanager
+      - TASK_MANAGER_NUMBER_OF_TASK_SLOTS=4
+      - TASK_MANAGER_MEMORY_PROCESS_SIZE=2048m
+      - TASK_MANAGER_MEMORY_TASK_HEAP_SIZE=800m
+      - TASK_MANAGER_MEMORY_MANAGED_SIZE=500m
+    networks:
+      - flink_network
 
 networks:
   flink_network:
