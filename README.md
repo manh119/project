@@ -40,7 +40,7 @@ ui-kafka : http://localhost:8080/
 gen data :
 - cd SalesTransactionGenerator/
 - python3 -m venv env
-- source venv/bin/activate
+- source env/bin/activate
 - pip install -r requirements.txt
 - python3 main.py
 
@@ -52,3 +52,15 @@ producer 2M message to kafka with 6 partition in 2 minute
 ![img_4.png](img_4.png)
 ![img_5.png](img_5.png)
 ![img_6.png](img_6.png)
+
+
+2/6/2026
+first time : 
+1M records, Flink get from kafka, sink to elastic serch, postgres consume 20p
+![img_7.png](img_7.png)
+![img_8.png](img_8.png)
+![img_9.png](img_9.png)
+
+next time 
+1M record, 7 minute, optimize batch + date time 
+![img_10.png](img_10.png)

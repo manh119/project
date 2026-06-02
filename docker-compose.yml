@@ -16,6 +16,9 @@ services:
       retries: 5
     networks:
       - flink_network # Đăng ký tham gia vào mạng chung
+    volumes:
+      - zookeeper_data:/var/lib/zookeeper/data
+      - zookeeper_data_log:/var/lib/zookeeper/log
 
   broker:
     image: confluentinc/cp-kafka:7.4.0
@@ -47,9 +50,23 @@ services:
       retries: 5
     networks:
       - flink_network # Đăng ký tham gia vào mạng chung
+    volumes:
+      - kafka_broker_data:/var/lib/kafka/data
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-ui
+    ports:
+      - "8080:8080"
+    networks:
+      - flink_network
+    environment:
+      KAFKA_CLUSTERS_0_NAME: Local-Cluster
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: broker:29092
+    restart: always
 
   postgres:
-    image: postgres:latest
+    image: postgres:16
     container_name: postgres
     ports:
       - "5432:5432"
@@ -64,6 +81,8 @@ services:
       retries: 5
     networks:
       - flink_network # Đăng ký tham gia vào mạng chung
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
 
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:7.17.14
@@ -75,6 +94,8 @@ services:
       - 9200:9200
     networks:
       - flink_network # Đăng ký tham gia vào mạng chung
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
 
   kibana:
     container_name: kb-container
@@ -107,10 +128,14 @@ services:
     command: taskmanager
     environment:
       - JOB_MANAGER_RPC_ADDRESS=flink-jobmanager
-      - TASK_MANAGER_NUMBER_OF_TASK_SLOTS=4
-      - TASK_MANAGER_MEMORY_PROCESS_SIZE=2048m
-      - TASK_MANAGER_MEMORY_TASK_HEAP_SIZE=800m
-      - TASK_MANAGER_MEMORY_MANAGED_SIZE=500m
+#      - TASK_MANAGER_NUMBER_OF_TASK_SLOTS=4
+#      - TASK_MANAGER_MEMORY_PROCESS_SIZE=2048m
+#      - TASK_MANAGER_MEMORY_TASK_HEAP_SIZE=800m
+#      - TASK_MANAGER_MEMORY_MANAGED_SIZE=500m
+      - TASK_MANAGER_NUMBER_OF_TASK_SLOTS=10
+      - TASK_MANAGER_MEMORY_PROCESS_SIZE=4096m
+      - TASK_MANAGER_MEMORY_TASK_HEAP_SIZE=1500m
+      - TASK_MANAGER_MEMORY_MANAGED_SIZE=1000m
     networks:
       - flink_network
 
@@ -118,3 +143,11 @@ networks:
   flink_network:
     external: true
     name: flinkcommerce_default
+
+volumes:
+  kafka_broker_data: # Volume này giữ lại các Topic và Message của bạn
+  kafka_ui_data:     # Volume này dành cho Kafka UI
+  postgres_data:
+  elasticsearch_data:
+  zookeeper_data:
+  zookeeper_data_log:

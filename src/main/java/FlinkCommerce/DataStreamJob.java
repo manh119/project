@@ -24,8 +24,10 @@ import Dto.SalesPerDay;
 import Dto.SalesPerMonth;
 import Dto.Transaction;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
+
 import org.apache.flink.api.connector.sink.Sink;
 import org.apache.flink.connector.elasticsearch.sink.Elasticsearch7SinkBuilder;
+import org.apache.flink.connector.elasticsearch.sink.FlushBackoffType;
 import org.apache.flink.connector.jdbc.JdbcConnectionOptions;
 import org.apache.flink.connector.jdbc.JdbcExecutionOptions;
 import org.apache.flink.connector.jdbc.JdbcStatementBuilder;
@@ -38,8 +40,11 @@ import org.apache.flink.elasticsearch7.shaded.org.elasticsearch.common.xcontent.
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 import org.apache.flink.connector.jdbc.JdbcSink;
+import org.apache.flink.streaming.api.windowing.assigners.TumblingEventTimeWindows;
+import org.apache.flink.streaming.api.windowing.time.Time;
 
 import java.sql.Date;
+import java.time.Duration;
 
 import static utils.JsonUtil.convertTransactionToJson;
 
@@ -52,20 +57,28 @@ public class DataStreamJob {
         // Sets up the execution environment, which is the main entry point
         // to building Flink applications.
         final StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
+        env.enableCheckpointing(60_000); // checkpoint mỗi 60s
+        env.getCheckpointConfig().setMinPauseBetweenCheckpoints(30_000);
 
         String topic = "financial_transactions";
 
         KafkaSource<Transaction> source = KafkaSource.<Transaction>builder()
                 .setBootstrapServers("broker:29092")
                 .setTopics(topic)
-                .setGroupId("flink-group")
+                .setGroupId("flink-group-1")
                 .setStartingOffsets(OffsetsInitializer.earliest())
                 .setValueOnlyDeserializer(new JSONValueDeserializationSchema())
                 .build();
 
-        DataStream<Transaction> transactionStream = env.fromSource(source, WatermarkStrategy.noWatermarks(), "Kafka source");
-
-        transactionStream.print();
+        // Watermark có bounded out-of-orderness 10 giây
+        DataStream<Transaction> transactionStream = env.fromSource(
+                source,
+                WatermarkStrategy
+                        .<Transaction>forBoundedOutOfOrderness(Duration.ofSeconds(10))
+                        .withTimestampAssigner((tx, ts) -> tx.getTransactionDate().getTime()),
+                "Kafka source"
+        );
+//        transactionStream.print();
 
         JdbcExecutionOptions execOptions = new JdbcExecutionOptions.Builder()
                 .withBatchSize(1000)
@@ -80,72 +93,72 @@ public class DataStreamJob {
                 .withPassword(password)
                 .build();
 
-
-        //create transactions table
-        transactionStream.addSink(JdbcSink.sink(
-                "CREATE TABLE IF NOT EXISTS transactions (" +
-                        "transaction_id VARCHAR(255) PRIMARY KEY, " +
-                        "product_id VARCHAR(255), " +
-                        "product_name VARCHAR(255), " +
-                        "product_category VARCHAR(255), " +
-                        "product_price DOUBLE PRECISION, " +
-                        "product_quantity INTEGER, " +
-                        "product_brand VARCHAR(255), " +
-                        "total_amount DOUBLE PRECISION, " +
-                        "currency VARCHAR(255), " +
-                        "customer_id VARCHAR(255), " +
-                        "transaction_date TIMESTAMP, " +
-                        "payment_method VARCHAR(255) " +
-                        ")",
-                (JdbcStatementBuilder<Transaction>) (preparedStatement, transaction) -> {
-
-                },
-                execOptions,
-                connOptions
-        )).name("Create Transactions Table Sink");
-
-        //create sales_per_category table sink
-        transactionStream.addSink(JdbcSink.sink(
-                "CREATE TABLE IF NOT EXISTS sales_per_category (" +
-                        "transaction_date DATE, " +
-                        "category VARCHAR(255), " +
-                        "total_sales DOUBLE PRECISION, " +
-                        "PRIMARY KEY (transaction_date, category)" +
-                        ")",
-                (JdbcStatementBuilder<Transaction>) (preparedStatement, transaction) -> {
-
-                },
-                execOptions,
-                connOptions
-        )).name("Create Sales Per Category Table");
-
-        //create sales_per_day table sink
-        transactionStream.addSink(JdbcSink.sink(
-                "CREATE TABLE IF NOT EXISTS sales_per_day (" +
-                        "transaction_date DATE PRIMARY KEY, " +
-                        "total_sales DOUBLE PRECISION " +
-                        ")",
-                (JdbcStatementBuilder<Transaction>) (preparedStatement, transaction) -> {
-
-                },
-                execOptions,
-                connOptions
-        )).name("Create Sales Per Day Table");
-
-        //create sales_per_month table sink
-        transactionStream.addSink(JdbcSink.sink(
-                "CREATE TABLE IF NOT EXISTS sales_per_month (" +
-                        "year INTEGER, " +
-                        "month INTEGER, " +
-                        "total_sales DOUBLE PRECISION, " +
-                        "PRIMARY KEY (year, month)" +
-                        ")",
-                (JdbcStatementBuilder<Transaction>) (preparedStatement, transaction) -> {
-
-                },
-                execOptions,
-                connOptions
-        )).name("Create Sales Per Month Table");
+//
+//        //create transactions table
+//        transactionStream.addSink(JdbcSink.sink(
+//                "CREATE TABLE IF NOT EXISTS transactions (" +
+//                        "transaction_id VARCHAR(255) PRIMARY KEY, " +
+//                        "product_id VARCHAR(255), " +
+//                        "product_name VARCHAR(255), " +
+//                        "product_category VARCHAR(255), " +
+//                        "product_price DOUBLE PRECISION, " +
+//                        "product_quantity INTEGER, " +
+//                        "product_brand VARCHAR(255), " +
+//                        "total_amount DOUBLE PRECISION, " +
+//                        "currency VARCHAR(255), " +
+//                        "customer_id VARCHAR(255), " +
+//                        "transaction_date TIMESTAMP, " +
+//                        "payment_method VARCHAR(255) " +
+//                        ")",
+//                (JdbcStatementBuilder<Transaction>) (preparedStatement, transaction) -> {
+//
+//                },
+//                execOptions,
+//                connOptions
+//        )).name("Create Transactions Table Sink");
+//
+//        //create sales_per_category table sink
+//        transactionStream.addSink(JdbcSink.sink(
+//                "CREATE TABLE IF NOT EXISTS sales_per_category (" +
+//                        "transaction_date DATE, " +
+//                        "category VARCHAR(255), " +
+//                        "total_sales DOUBLE PRECISION, " +
+//                        "PRIMARY KEY (transaction_date, category)" +
+//                        ")",
+//                (JdbcStatementBuilder<Transaction>) (preparedStatement, transaction) -> {
+//
+//                },
+//                execOptions,
+//                connOptions
+//        )).name("Create Sales Per Category Table");
+//
+//        //create sales_per_day table sink
+//        transactionStream.addSink(JdbcSink.sink(
+//                "CREATE TABLE IF NOT EXISTS sales_per_day (" +
+//                        "transaction_date DATE PRIMARY KEY, " +
+//                        "total_sales DOUBLE PRECISION " +
+//                        ")",
+//                (JdbcStatementBuilder<Transaction>) (preparedStatement, transaction) -> {
+//
+//                },
+//                execOptions,
+//                connOptions
+//        )).name("Create Sales Per Day Table");
+//
+//        //create sales_per_month table sink
+//        transactionStream.addSink(JdbcSink.sink(
+//                "CREATE TABLE IF NOT EXISTS sales_per_month (" +
+//                        "year INTEGER, " +
+//                        "month INTEGER, " +
+//                        "total_sales DOUBLE PRECISION, " +
+//                        "PRIMARY KEY (year, month)" +
+//                        ")",
+//                (JdbcStatementBuilder<Transaction>) (preparedStatement, transaction) -> {
+//
+//                },
+//                execOptions,
+//                connOptions
+//        )).name("Create Sales Per Month Table");
 
         transactionStream.addSink(JdbcSink.sink(
                 "INSERT INTO transactions(transaction_id, product_id, product_name, product_category, product_price, " +
@@ -184,7 +197,7 @@ public class DataStreamJob {
 
         transactionStream.map(
                         transaction -> {
-                            Date transactionDate = new Date(System.currentTimeMillis());
+                            Date transactionDate = new Date(transaction.getTransactionDate().getTime());
                             String category = transaction.getProductCategory();
                             double totalSales = transaction.getTotalAmount();
                             return new SalesPerCategory(transactionDate, category, totalSales);
@@ -209,16 +222,16 @@ public class DataStreamJob {
                         connOptions
                 )).name("Insert into sales per category table");
 
-        transactionStream.map(
-                        transaction -> {
-                            Date transactionDate = new Date(System.currentTimeMillis());
-                            double totalSales = transaction.getTotalAmount();
-                            return new SalesPerDay(transactionDate, totalSales);
-                        }
-                ).keyBy(SalesPerDay::getTransactionDate)
-                .reduce((salesPerDay, t1) -> {
-                    salesPerDay.setTotalSales(salesPerDay.getTotalSales() + t1.getTotalSales());
-                    return salesPerDay;
+        transactionStream
+                .map(tx -> new SalesPerDay(
+                        new Date(tx.getTransactionDate().getTime()),
+                        tx.getTotalAmount()
+                ))
+                .keyBy(SalesPerDay::getTransactionDate)
+                .window(TumblingEventTimeWindows.of(Time.days(1)))
+                .reduce((a, b) -> {
+                    a.setTotalSales(a.getTotalSales() + b.getTotalSales());
+                    return a;
                 }).addSink(JdbcSink.sink(
                         "INSERT INTO sales_per_day(transaction_date, total_sales) " +
                                 "VALUES (?,?) " +
@@ -235,7 +248,7 @@ public class DataStreamJob {
 
         transactionStream.map(
                         transaction -> {
-                            Date transactionDate = new Date(System.currentTimeMillis());
+                            Date transactionDate = new Date(transaction.getTransactionDate().getTime());
                             int year = transactionDate.toLocalDate().getYear();
                             int month = transactionDate.toLocalDate().getMonth().getValue();
                             double totalSales = transaction.getTotalAmount();
@@ -264,12 +277,15 @@ public class DataStreamJob {
         transactionStream.sinkTo(
                 new Elasticsearch7SinkBuilder<Transaction>()
                         .setHosts(new HttpHost("elasticsearch", 9200, "http"))
-                        .setBulkFlushMaxActions(1)       // flush after every single record
-                        .setBulkFlushInterval(1000L)     // also flush every 1 second
+                        .setBulkFlushMaxActions(5000)       // flush after every single record
+                        .setBulkFlushInterval(5_000L)     // also flush every 1 second
+                        .setBulkFlushBackoffStrategy(
+                                FlushBackoffType.EXPONENTIAL, 3, 1000
+                        )
                         .setEmitter((transaction, runtimeContext, requestIndexer) -> {
 
                             String json = convertTransactionToJson(transaction);
-                            System.out.println("ES emitting: " + json); // debug line
+//                            System.out.println("ES emitting: " + json); // debug line
                             IndexRequest indexRequest = Requests.indexRequest()
                                     .index("transactions")
                                     .id(transaction.getTransactionId())
