@@ -45,7 +45,7 @@ gen data :
 - python3 main.py
 
 
-producer 2M message to kafka with 6 partition in 2 minute
+producer.producer 2M message to kafka with 6 partition in 2 minute
 ![img_3.png](img_3.png)
 
 200 record/second to elastic and database 
@@ -64,3 +64,9 @@ first time :
 next time 
 1M record, 7 minute, optimize batch + date time 
 ![img_10.png](img_10.png)
+
+
+batch producer with java to kafka, 20M record in 40s, 400k record per second
+11GB data, total 33M data
+![img_11.png](img_11.png)
+![img_12.png](img_12.png)
